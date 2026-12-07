@@ -154,9 +154,11 @@ def section_13f():
             keys = hp.index.union(hn.index)
             df = pd.DataFrame({"v_prev": hp.reindex(keys), "v_now": hn.reindex(keys)}).reset_index()
             df = df[df["cik"].isin(both["cik"])]
-            # Info is known once BOTH filings are public: max of the two filing days.
-            df["day"] = np.maximum(df["cik"].map(both.set_index("cik")["day"]).values,
-                                   df["cik"].map(filings[filings["period"] == pp].set_index("cik")["day"]).values)
+            # Info is known once BOTH filings are public: the later of the two filing days.
+            d_now = both[["cik", "day"]].rename(columns={"day": "d_now"})
+            d_prev = filings.loc[filings["period"] == pp, ["cik", "day"]].rename(columns={"day": "d_prev"})
+            df = df.merge(d_now, on="cik", how="inner").merge(d_prev, on="cik", how="inner")
+            df["day"] = df[["d_now", "d_prev"]].max(axis=1)
             ratio = (pe_now / pe_prev) if pe_now is not None and pe_prev is not None else None
             df["adj_chg"] = np.nan
             if ratio is not None:
