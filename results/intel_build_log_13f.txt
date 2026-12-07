@@ -1,0 +1,32 @@
+[22:31:59] part=13f; free RAM 14,944 MB, free disk 86,994 MB
+[22:31:59] === 13f ===
+[22:31:59] austin-starks snapshot: dataset=austin-starks/sec-ownership-disclosures generated=2026-12-05T23:56:19.644Z
+[22:32:00]   institutional_filings 2018: 26,497 rows
+[22:32:00]   institutional_filings 2019: 27,945 rows
+[22:32:01]   institutional_filings 2020: 28,975 rows
+[22:32:02]   institutional_filings 2021: 31,891 rows
+[22:32:03]   institutional_filings 2022: 35,785 rows
+[22:32:03]   institutional_filings 2023: 36,618 rows
+[22:32:04]   institutional_filings 2024: 39,525 rows
+[22:32:05]   institutional_filings 2025: 42,616 rows
+[22:32:06]   institutional_filings 2026: 34,760 rows
+[22:32:10]   13F crosswalk pass 2026: 1,582,274 rows with a universe resolvedTicker; free RAM 14,708 MB, free disk 86,680 MB
+[22:32:14]   13F crosswalk pass 2025: 1,951,053 rows with a universe resolvedTicker; free RAM 14,743 MB, free disk 86,421 MB
+[22:32:17]   13F crosswalk pass 2024: 1,772,553 rows with a universe resolvedTicker; free RAM 14,761 MB, free disk 86,181 MB
+[22:32:19]   13F crosswalk pass 2023: 1,461,863 rows with a universe resolvedTicker; free RAM 14,757 MB, free disk 85,967 MB
+[22:32:23]   13F crosswalk pass 2022: 1,359,467 rows with a universe resolvedTicker; free RAM 14,745 MB, free disk 85,774 MB
+[22:32:25]   13F crosswalk pass 2021: 1,330,940 rows with a universe resolvedTicker; free RAM 14,734 MB, free disk 85,592 MB
+[22:32:28]   13F crosswalk pass 2020: 1,176,011 rows with a universe resolvedTicker; free RAM 14,719 MB, free disk 85,435 MB
+[22:32:30]   13F crosswalk pass 2019: 1,070,257 rows with a universe resolvedTicker; free RAM 14,705 MB, free disk 85,279 MB
+[22:32:32]   13F crosswalk pass 2018: 917,856 rows with a universe resolvedTicker; free RAM 14,695 MB, free disk 85,133 MB
+[22:32:32]   crosswalk: 835 CUSIPs -> 113 tickers
+[22:32:48]   institutional_holdings 2018: kept 950,324 of 7,780,066 rows; free RAM 14,302 MB, free disk 84,826 MB
+[22:33:07]   institutional_holdings 2019: kept 1,107,213 of 8,480,167 rows; free RAM 14,145 MB, free disk 84,612 MB
+[22:33:29]   institutional_holdings 2020: kept 1,206,420 of 8,569,101 rows; free RAM 14,208 MB, free disk 84,378 MB
+[22:33:53]   institutional_holdings 2021: kept 1,361,401 of 10,060,846 rows; free RAM 14,125 MB, free disk 84,095 MB
+[22:34:18]   institutional_holdings 2022: kept 1,374,632 of 10,542,433 rows; free RAM 14,099 MB, free disk 83,831 MB
+[22:34:45]   institutional_holdings 2023: kept 1,462,349 of 11,068,832 rows; free RAM 14,060 MB, free disk 83,549 MB
+[22:35:17]   institutional_holdings 2024: kept 1,773,039 of 12,533,320 rows; free RAM 14,013 MB, free disk 83,155 MB
+[22:35:52]   institutional_holdings 2025: kept 1,951,448 of 13,337,985 rows; free RAM 14,020 MB, free disk 82,724 MB
+[22:36:22]   institutional_holdings 2026: kept 1,582,550 of 11,040,581 rows; free RAM 14,025 MB, free disk 82,437 MB
+[22:36:22] Done. market_intelligence.db is 4,672 MB; free RAM 14,037 MB, free disk 82,651 MB
