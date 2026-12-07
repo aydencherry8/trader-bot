@@ -1,0 +1,21 @@
+insider transaction rows: 253,965
+availableAt check (filingDate vs availableAt):
+filingDate                availableAt
+2018-02-02 2018-02-03T04:59:59.999000
+2018-02-02 2018-02-03T04:59:59.999000
+2018-02-02 2018-02-03T04:59:59.999000
+2018-02-02 2018-02-03T04:59:59.999000
+2018-02-02 2018-02-03T04:59:59.999000
+  open-market buy legs used: 1,600; discretionary sell legs used: 48,365
+13F original filings: 233,752
+13F stock positions (manager x period x symbol): 7,894,954
+13F sanity: median reported value/share for a few symbols:
+symbol
+AAPL    192.54
+ABBV    153.19
+ABNB    132.35
+ADBE    386.88
+ADI     175.77
+ADP     222.64
+AMAT    144.54
+AMD     120.79
