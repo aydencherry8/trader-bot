@@ -1,9 +1,16 @@
 # trader-bot
 
-Dip-buying swing trader for Alpaca **paper trading**. Runs automatically every weekday around 9:40 AM New York time via GitHub Actions.
+Intraday **opening range breakout** day trader for Alpaca **paper trading**. GitHub Actions runs it every 10 minutes while the market is open.
 
-**Strategy:** buys large US stocks in a long-term uptrend (above 200-day average) after a sharp short-term drop (2-day RSI < 10). Sells on a bounce above the 5-day average, after 5 trading days, or at an 8% loss. Max 5 positions, ~10% of equity each. Stops buying and sells everything if equity falls 10% below its 1-year peak.
+**How it trades**
+- 9:30–10:00 ET: records each stock's opening range (high/low). Closes anything left from a previous day.
+- 10:00–3:00: buys when a stock breaks above its opening-range high and is above VWAP. Each buy is a bracket order, so Alpaca sells automatically at the stop (range midpoint) or the target (2× the risk).
+- 3:40 onward: sells everything. Nothing is held overnight.
 
-**Setup:** add repository secrets `ALPACA_KEY_ID` and `ALPACA_SECRET_KEY` (Settings → Secrets and variables → Actions). Test with Actions → Trading bot → Run workflow while the market is open.
+**Risk limits:** ~1% of equity at risk per trade, max 20% of equity per position, max 3 open positions, max 6 trades a day, and it stops for the day after a 3% loss.
+
+**Setup:** repository secrets `ALPACA_KEY_ID` and `ALPACA_SECRET_KEY`. Test with Actions → Trading bot → Run workflow.
+
+The earlier daily swing-trading version is in the git history.
 
 Not financial advice. Paper trade first.
