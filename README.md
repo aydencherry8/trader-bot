@@ -9,6 +9,10 @@ falls 25% below its 1-year peak.
 
 **Files**
 - `swingbot.py` – the live bot
+- `intel/` – builds `market_intelligence.db` (insider trades, 13F holdings, FINRA short volume, congressional trades)
+  from published datasets, turns it into point-in-time features, and `intel/analyze.py` for look-ups.
+  The database is attached to the `market-intelligence-db` release. Results: `results/intel_research.md`
+  (none of these signals improved the strategy, so the live bot doesn't use them).
 - `fetch_data.py` – downloads research data into `data/` (Actions → Download data)
 - `research/` – factor study and portfolio simulations
 - `results/` – backtest and research write-ups

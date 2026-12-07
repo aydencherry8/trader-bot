@@ -42,6 +42,10 @@ if "short_ratio_z" in wide:
 if "congress_net_90d" in wide:
     sig["congress_net"] = wide["congress_net_90d"]
 
+import os  # noqa: E402
+only = [x for x in os.environ.get("SIGNALS", "").split(",") if x]
+if only:
+    sig = {k: v for k, v in sig.items() if k in only}
 for k, v in sig.items():
     v = v.replace([np.inf, -np.inf], np.nan)
     cov = v[P.stocks].notna().mean(axis=1)
@@ -115,5 +119,6 @@ for name, w in variants:
 
 res = pd.DataFrame(results, columns=["variant", "universe", "tr_cagr", "tr_sharpe", "tr_mdd", "tr_excess",
                                      "te_cagr", "te_sharpe", "te_mdd", "te_excess"])
-res.to_csv("results/intel_portfolio_tests.csv", index=False)
-icdf.to_csv("results/intel_ic.csv", index=False)
+tag = "_" + "_".join(only) if only else ""
+res.to_csv(f"results/intel_portfolio_tests{tag}.csv", index=False)
+icdf.to_csv(f"results/intel_ic{tag}.csv", index=False)
