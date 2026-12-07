@@ -29,10 +29,11 @@ jobs:
           ALPACA_SECRET_KEY: ${{ secrets.ALPACA_SECRET_KEY }}
         run: python fetch_data.py
       - name: Save data to the repo
+        if: always()
         run: |
           git config user.name "github-actions"
           git config user.email "github-actions@users.noreply.github.com"
-          git add data/
+          git add -A data/ results/ || true
           git commit -m "Update research data" || echo "No changes"
           git pull --rebase
           git push

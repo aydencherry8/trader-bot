@@ -46,8 +46,15 @@ ETFS = {"SPY", "QQQ", "IWM"}
 session = requests.Session()
 
 
+LOG_PATH = "results/fetch_log.txt"
+
+
 def log(msg):
-    print(f"[{datetime.now(timezone.utc):%H:%M:%S}] {msg}", flush=True)
+    line = f"[{datetime.now(timezone.utc):%H:%M:%S}] {msg}"
+    print(line, flush=True)
+    os.makedirs("results", exist_ok=True)
+    with open(LOG_PATH, "a") as f:
+        f.write(line + "\n")
 
 
 def get(url, params=None, headers=None, tries=6):
@@ -81,10 +88,15 @@ def write_csv(path, header, rows):
 # ---------------- Prices -----------------------------------------------------
 
 
+UNIVERSE_RETRY = []
+
+
 def fetch_prices():
     end = (datetime.now(timezone.utc) - timedelta(minutes=20)).strftime("%Y-%m-%dT%H:%M:%SZ")
     rows = []
+    used_feed = "iex"
     for feed in ("sip", "iex"):
+        UNIVERSE_RETRY.clear()
         rows = []
         ok = True
         for i in range(0, len(UNIVERSE), 25):
@@ -100,7 +112,11 @@ def fetch_prices():
                     log("SIP feed not allowed on this plan, falling back to IEX")
                     ok = False
                     break
-                r.raise_for_status()
+                if r.status_code >= 400:
+                    log(f"  prices {feed} {chunk[0]}..: {r.status_code} {r.text[:300]}")
+                    if len(chunk) > 1:
+                        UNIVERSE_RETRY.extend(chunk)
+                    break
                 data = r.json()
                 for sym, bars in (data.get("bars") or {}).items():
                     for b in bars:
@@ -113,7 +129,31 @@ def fetch_prices():
                 break
         if ok:
             log(f"Prices from {feed.upper()} feed")
+            used_feed = feed
             break
+    if UNIVERSE_RETRY:
+        log(f"Retrying {len(UNIVERSE_RETRY)} symbols one at a time")
+        have = {r[1] for r in rows}
+        for sym in UNIVERSE_RETRY:
+            if sym in have:
+                continue
+            token = None
+            while True:
+                params = {"symbols": sym, "timeframe": "1Day", "start": PRICE_START, "end": end,
+                          "limit": 10000, "adjustment": "all", "feed": used_feed}
+                if token:
+                    params["page_token"] = token
+                r = get(DATA_URL + "/v2/stocks/bars", params, alpaca_headers())
+                if r.status_code >= 400:
+                    log(f"  {sym}: {r.status_code} {r.text[:200]}")
+                    break
+                data = r.json()
+                for b in (data.get("bars") or {}).get(sym, []):
+                    day = datetime.fromisoformat(b["t"].replace("Z", "+00:00")).astimezone(ET).date()
+                    rows.append([day.isoformat(), sym, b["o"], b["h"], b["l"], b["c"], b["v"]])
+                token = data.get("next_page_token")
+                if not token:
+                    break
     rows.sort(key=lambda r: (r[1], r[0]))
     write_csv("data/prices.csv.gz", ["date", "symbol", "open", "high", "low", "close", "volume"], rows)
 
@@ -217,11 +257,15 @@ def fetch_sec():
 
 
 if __name__ == "__main__":
+    import traceback
+    if os.path.exists(LOG_PATH):
+        os.remove(LOG_PATH)
     which = sys.argv[1:] or ["prices", "sec", "news"]
-    if "prices" in which:
-        fetch_prices()
-    if "sec" in which:
-        fetch_sec()
-    if "news" in which:
-        fetch_news()
+    for name, fn in (("prices", fetch_prices), ("sec", fetch_sec), ("news", fetch_news)):
+        if name in which:
+            log(f"=== {name} ===")
+            try:
+                fn()
+            except Exception:
+                log(f"{name} FAILED:\n{traceback.format_exc()}")
     log("All done.")
