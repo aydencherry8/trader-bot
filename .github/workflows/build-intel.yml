@@ -25,11 +25,32 @@ jobs:
       - run: pip install requests pyarrow pandas numpy
       - name: Get LuxAlgo/market-trackers-data
         run: git clone --depth 1 https://github.com/LuxAlgo/market-trackers-data /tmp/market-trackers-data
-      - name: Build database
-        run: python intel/build_db.py
+      - name: Insider data (austin-starks)
+        run: python intel/build_db.py insider
+      - name: Save logs (insider)
+        if: always()
+        run: bash intel/save_logs.sh "insider"
+      - name: 13F data (austin-starks)
+        if: always()
+        run: python intel/build_db.py 13f
+      - name: Save logs (13f)
+        if: always()
+        run: bash intel/save_logs.sh "13f"
+      - name: LuxAlgo data
+        if: always()
+        run: python intel/build_db.py lux
+      - name: Save logs (lux)
+        if: always()
+        run: bash intel/save_logs.sh "lux"
+      - name: Index database
+        if: always()
+        run: python intel/build_db.py finish
       - name: Build features
         if: always()
         run: python intel/build_features.py
+      - name: Save logs (features)
+        if: always()
+        run: bash intel/save_logs.sh "features"
       - name: Publish database as a release asset
         if: always()
         env:
@@ -43,12 +64,3 @@ jobs:
               --notes "SQLite database built by intel/build_db.py on $(date -u +%Y-%m-%dT%H:%MZ). Sources and checksums are in its 'sources' table." \
               || echo "Release upload failed"
           fi
-      - name: Save features and logs
-        if: always()
-        run: |
-          git config user.name "github-actions"
-          git config user.email "github-actions@users.noreply.github.com"
-          git add -A data/intel_features.csv.gz results/ || true
-          git commit -m "Market intelligence features and build log" || echo "No changes"
-          git pull --rebase
-          git push

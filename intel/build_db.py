@@ -50,7 +50,6 @@ LUX_RELEASES = "https://github.com/LuxAlgo/market-trackers-data/releases/downloa
 LOG = "results/intel_build_log.txt"
 os.makedirs(WORK, exist_ok=True)
 os.makedirs("results", exist_ok=True)
-open(LOG, "w").close()
 
 
 def log(msg):
@@ -58,6 +57,15 @@ def log(msg):
     print(line, flush=True)
     with open(LOG, "a") as f:
         f.write(line + "\n")
+
+
+def mem():
+    try:
+        avail = int([l for l in open("/proc/meminfo") if l.startswith("MemAvailable")][0].split()[1]) // 1024
+        st = os.statvfs(WORK)
+        return f"free RAM {avail:,} MB, free disk {st.f_bavail * st.f_frsize // 2**20:,} MB"
+    except Exception:  # noqa: BLE001
+        return ""
 
 
 def download(url, dest, sha256=None, tries=5):
@@ -194,7 +202,7 @@ def insert(con, table, cols, rows):
 # ---------------- austin-starks ---------------------------------------------
 
 
-def load_austin(con):
+def austin_snapshot():
     snap_path = download(f"{HF}/snapshot.json", f"{WORK}/snapshot.json")
     snap = json.load(open(snap_path))
     gen = snap.get("generatedAt") or snap.get("createdAt")
@@ -206,7 +214,11 @@ def load_austin(con):
             if m["year"] >= FIRST_YEAR:
                 for f in m["files"]:
                     yield m["year"], f
+    return gen, files
 
+
+def load_austin_insider(con):
+    gen, files = austin_snapshot()
     # Insider tables: filter on resolvedTicker.
     for table, key_cols in (("insider_transactions", None), ("insider_filings", None)):
         cols = [r[1] for r in con.execute(f"PRAGMA table_info({table})") if r[1] != "source_id"]
@@ -228,6 +240,10 @@ def load_austin(con):
             log(f"  {table} {year}: kept {loaded:,} of {seen:,} rows")
             os.remove(dest)
 
+
+
+def load_austin_13f(con):
+    gen, files = austin_snapshot()
     # 13F filings: keep all (small), needed for manager identity and period.
     cols = [r[1] for r in con.execute("PRAGMA table_info(institutional_filings)") if r[1] != "source_id"]
     for year, f in files("institutional_filings"):
@@ -248,12 +264,14 @@ def load_austin(con):
     cusip_votes = {}
     for year, f in sorted(hold_files, reverse=True):
         dest = download(f"{HF}/{f['publicPath']}", f"{WORK}/ih-{year}.parquet", f["sha256"])
-        t = pq.read_table(dest, columns=["cusip", "resolvedTicker"])
-        t = t.filter(pc.fill_null(pc.is_in(t.column("resolvedTicker"), value_set=pa.array(UNIVERSE)), False))
-        for c, tk in zip(t.column("cusip").to_pylist(), t.column("resolvedTicker").to_pylist()):
-            cusip_votes.setdefault(c, {}).setdefault(tk, 0)
-            cusip_votes[c][tk] += 1
-        log(f"  13F crosswalk pass {year}: {t.num_rows:,} rows with a universe resolvedTicker")
+        n = 0
+        for t in pq.ParquetFile(dest).iter_batches(batch_size=500_000, columns=["cusip", "resolvedTicker"]):
+            t = t.filter(pc.fill_null(pc.is_in(t.column("resolvedTicker"), value_set=pa.array(UNIVERSE)), False))
+            n += t.num_rows
+            for c, tk in zip(t.column("cusip").to_pylist(), t.column("resolvedTicker").to_pylist()):
+                cusip_votes.setdefault(c, {}).setdefault(tk, 0)
+                cusip_votes[c][tk] += 1
+        log(f"  13F crosswalk pass {year}: {n:,} rows with a universe resolvedTicker; {mem()}")
     crosswalk = {c: max(v, key=v.get) for c, v in cusip_votes.items() if c and c != "000000000"}
     log(f"  crosswalk: {len(crosswalk)} CUSIPs -> {len(set(crosswalk.values()))} tickers")
     con.execute("CREATE TABLE IF NOT EXISTS cusip_crosswalk (cusip TEXT PRIMARY KEY, ticker TEXT, votes INTEGER)")
@@ -270,7 +288,7 @@ def load_austin(con):
                          publisher_generated_at=gen)
         pf = pq.ParquetFile(dest)
         loaded = seen = 0
-        for batch in pf.iter_batches(batch_size=500_000):
+        for batch in pf.iter_batches(batch_size=200_000):
             seen += batch.num_rows
             m1 = pc.fill_null(pc.is_in(batch.column("resolvedTicker"), value_set=pa.array(UNIVERSE)), False)
             m2 = pc.fill_null(pc.is_in(batch.column("cusip"), value_set=cusips), False)
@@ -279,7 +297,7 @@ def load_austin(con):
             loaded += insert(con, "institutional_holdings", cols + ["ticker_crosswalk", "source_id"], rows)
         con.execute("UPDATE sources SET rows_loaded=? WHERE source_id=?", (loaded, sid))
         con.commit()
-        log(f"  institutional_holdings {year}: kept {loaded:,} of {seen:,} rows")
+        log(f"  institutional_holdings {year}: kept {loaded:,} of {seen:,} rows; {mem()}")
         os.remove(dest)
 
 
@@ -377,18 +395,7 @@ def load_lux(con):
                 os.remove(path)
 
 
-def main():
-    if os.path.exists(DB):
-        os.remove(DB)
-    con = sqlite3.connect(DB)
-    con.executescript(SCHEMA)
-    for name, fn in (("austin-starks", load_austin), ("LuxAlgo", load_lux)):
-        log(f"=== {name} ===")
-        try:
-            fn(con)
-        except Exception:
-            import traceback
-            log(f"{name} FAILED:\n{traceback.format_exc()}")
+def finish(con):
     log("Indexing...")
     con.executescript("""
       CREATE INDEX IF NOT EXISTS ix_it_tk ON insider_transactions(resolvedTicker, availableAt);
@@ -402,8 +409,31 @@ def main():
         log(f"  {t}: {con.execute(f'SELECT COUNT(*) FROM {t}').fetchone()[0]:,} rows")
     con.commit()
     con.execute("VACUUM")
+
+
+def main():
+    part = sys.argv[1] if len(sys.argv) > 1 else "all"
+    global LOG
+    LOG = f"results/intel_build_log_{part}.txt"
+    open(LOG, "w").close()
+    log(f"part={part}; {mem()}")
+    con = sqlite3.connect(DB)
+    con.executescript(SCHEMA)
+    steps = {"insider": load_austin_insider, "13f": load_austin_13f, "lux": load_lux, "finish": finish}
+    todo = list(steps) if part == "all" else [part]
+    for name in todo:
+        log(f"=== {name} ===")
+        try:
+            steps[name](con)
+        except Exception:
+            import traceback
+            log(f"{name} FAILED:\n{traceback.format_exc()}")
+            con.commit()
+            con.close()
+            sys.exit(1)
+    con.commit()
     con.close()
-    log(f"Done. {DB} is {os.path.getsize(DB) / 1e6:,.0f} MB")
+    log(f"Done. {DB} is {os.path.getsize(DB) / 1e6:,.0f} MB; {mem()}")
 
 
 if __name__ == "__main__":
