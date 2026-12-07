@@ -19,3 +19,58 @@ ADI     175.77
 ADP     222.64
 AMAT    144.54
 AMD     120.79
+section_13f FAILED:
+Traceback (most recent call last):
+  File "/home/runner/work/trader-bot/trader-bot/intel/build_features.py", line 249, in <module>
+    fn()
+  File "/home/runner/work/trader-bot/trader-bot/intel/build_features.py", line 158, in section_13f
+    df["day"] = np.maximum(df["cik"].map(both.set_index("cik")["day"]).values,
+                           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/hostedtoolcache/Python/3.12.16/x64/lib/python3.12/site-packages/pandas/core/series.py", line 5190, in map
+    new_values = self._map_values(func, na_action=na_action)
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/hostedtoolcache/Python/3.12.16/x64/lib/python3.12/site-packages/pandas/core/base.py", line 1076, in _map_values
+    return arr.map(mapper, na_action=na_action)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/hostedtoolcache/Python/3.12.16/x64/lib/python3.12/site-packages/pandas/core/arrays/base.py", line 3006, in map
+    result = map_array(self, mapper, na_action=na_action)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/hostedtoolcache/Python/3.12.16/x64/lib/python3.12/site-packages/pandas/core/algorithms.py", line 1982, in map_array
+    mapper = Series(mapper, dtype=np.float64)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/hostedtoolcache/Python/3.12.16/x64/lib/python3.12/site-packages/pandas/core/series.py", line 506, in __init__
+    data = data.astype(dtype=dtype)
+           ^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/hostedtoolcache/Python/3.12.16/x64/lib/python3.12/site-packages/pandas/core/internals/managers.py", line 632, in astype
+    return self.apply("astype", dtype=dtype, errors=errors)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/hostedtoolcache/Python/3.12.16/x64/lib/python3.12/site-packages/pandas/core/internals/managers.py", line 456, in apply
+    applied = getattr(b, f)(**kwargs)
+              ^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/hostedtoolcache/Python/3.12.16/x64/lib/python3.12/site-packages/pandas/core/internals/blocks.py", line 623, in astype
+    new_values = astype_array_safe(values, dtype, errors=errors)
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/hostedtoolcache/Python/3.12.16/x64/lib/python3.12/site-packages/pandas/core/dtypes/astype.py", line 245, in astype_array_safe
+    new_values = astype_array(values, dtype, copy=copy)
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/hostedtoolcache/Python/3.12.16/x64/lib/python3.12/site-packages/pandas/core/dtypes/astype.py", line 187, in astype_array
+    values = values.astype(dtype, copy=copy)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/hostedtoolcache/Python/3.12.16/x64/lib/python3.12/site-packages/pandas/core/arrays/datetimes.py", line 748, in astype
+    return dtl.DatetimeLikeArrayMixin.astype(self, dtype, copy)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/hostedtoolcache/Python/3.12.16/x64/lib/python3.12/site-packages/pandas/core/arrays/datetimelike.py", line 461, in astype
+    raise TypeError(msg)
+TypeError: Cannot cast DatetimeArray to dtype float64
+
+short volume rows: 222,978
+  short volume coverage: 1930 trading days, 2019-01-02 00:00:00 to 2026-09-04 00:00:00
+congress trade rows: 21,767 (universe: 7,855)
+Saved data/intel_features.csv.gz: 225,322 rows, columns ['ins_buy_value_90d', 'ins_sell_value_90d', 'ins_officer_buy_value_90d', 'ins_buyer_days_90d', 'short_ratio_5d', 'short_ratio_z', 'congress_net_90d']
+  ins_buy_value_90d: 225,322 values, 2019-01-02 to 2026-12-07
+  ins_sell_value_90d: 225,322 values, 2019-01-02 to 2026-12-07
+  ins_officer_buy_value_90d: 225,322 values, 2019-01-02 to 2026-12-07
+  ins_buyer_days_90d: 225,322 values, 2019-01-02 to 2026-12-07
+  short_ratio_5d: 212,421 values, 2019-01-04 to 2026-09-09
+  short_ratio_z: 208,203 values, 2019-02-28 to 2026-09-09
+  congress_net_90d: 225,322 values, 2019-01-02 to 2026-12-07

@@ -1,14 +1,14 @@
-[22:38:56] part=finish; free RAM 14,164 MB, free disk 82,479 MB
-[22:38:56] === finish ===
-[22:38:56] Indexing...
-[22:39:16]   sources: 68 rows
-[22:39:16]   insider_filings: 85,255 rows
-[22:39:16]   insider_transactions: 244,719 rows
-[22:39:16]   institutional_filings: 304,612 rows
-[22:39:16]   institutional_holdings: 12,769,376 rows
-[22:39:16]   short_volume: 222,978 rows
-[22:39:16]   congress_trades: 25,360 rows
-[22:39:16]   lux_insider_transactions: 289,540 rows
-[22:39:16]   lux_thirteenf_holdings: 12,228 rows
-[22:39:16]   cusip_crosswalk: 835 rows
-[22:40:37] Done. market_intelligence.db is 5,685 MB; free RAM 14,844 MB, free disk 81,684 MB
+[22:53:05] part=finish; free RAM 13,900 MB, free disk 82,479 MB
+[22:53:05] === finish ===
+[22:53:05] Indexing...
+[22:53:21]   sources: 68 rows
+[22:53:21]   insider_filings: 85,255 rows
+[22:53:21]   insider_transactions: 244,719 rows
+[22:53:21]   institutional_filings: 304,612 rows
+[22:53:21]   institutional_holdings: 12,769,376 rows
+[22:53:21]   short_volume: 222,978 rows
+[22:53:21]   congress_trades: 25,360 rows
+[22:53:21]   lux_insider_transactions: 289,540 rows
+[22:53:21]   lux_thirteenf_holdings: 12,228 rows
+[22:53:21]   cusip_crosswalk: 835 rows
+[22:54:42] Done. market_intelligence.db is 5,685 MB; free RAM 14,955 MB, free disk 81,684 MB
