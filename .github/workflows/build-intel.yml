@@ -2,9 +2,6 @@ name: Build market intelligence DB
 
 on:
   workflow_dispatch: {}
-  push:
-    branches: [main]
-    paths: [intel/**, .github/workflows/build-intel.yml]
 
 permissions:
   contents: write
