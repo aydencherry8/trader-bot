@@ -1,22 +1,22 @@
-[23:00:04] part=insider; free RAM 14,477 MB, free disk 90,603 MB
-[23:00:04] === insider ===
-[23:00:04] austin-starks snapshot: dataset=austin-starks/sec-ownership-disclosures generated=2026-12-05T23:56:19.644Z
-[23:00:05]   insider_transactions 2018: kept 21,061 of 426,346 rows
-[23:00:05]   insider_transactions 2019: kept 22,359 of 410,834 rows
-[23:00:06]   insider_transactions 2020: kept 29,160 of 429,994 rows
-[23:00:06]   insider_transactions 2021: kept 31,012 of 509,567 rows
-[23:00:07]   insider_transactions 2022: kept 25,281 of 407,747 rows
-[23:00:07]   insider_transactions 2023: kept 25,610 of 400,064 rows
-[23:00:08]   insider_transactions 2024: kept 34,595 of 410,824 rows
-[23:00:09]   insider_transactions 2025: kept 29,305 of 390,772 rows
-[23:00:09]   insider_transactions 2026: kept 26,336 of 385,707 rows
-[23:00:09]   insider_filings 2018: kept 8,951 of 219,160 rows
-[23:00:09]   insider_filings 2019: kept 9,379 of 212,997 rows
-[23:00:10]   insider_filings 2020: kept 10,011 of 222,205 rows
-[23:00:10]   insider_filings 2021: kept 10,159 of 251,308 rows
-[23:00:10]   insider_filings 2022: kept 9,252 of 221,983 rows
-[23:00:10]   insider_filings 2023: kept 9,524 of 217,409 rows
-[23:00:11]   insider_filings 2024: kept 10,058 of 211,197 rows
-[23:00:11]   insider_filings 2025: kept 9,380 of 200,006 rows
-[23:00:11]   insider_filings 2026: kept 8,541 of 202,359 rows
-[23:00:11] Done. market_intelligence.db is 121 MB; free RAM 14,050 MB, free disk 90,488 MB
+[23:14:08] part=insider; free RAM 14,723 MB, free disk 87,103 MB
+[23:14:08] === insider ===
+[23:14:08] austin-starks snapshot: dataset=austin-starks/sec-ownership-disclosures generated=2026-12-05T23:56:19.644Z
+[23:14:09]   insider_transactions 2018: kept 21,061 of 426,346 rows
+[23:14:10]   insider_transactions 2019: kept 22,359 of 410,834 rows
+[23:14:12]   insider_transactions 2020: kept 29,160 of 429,994 rows
+[23:14:13]   insider_transactions 2021: kept 31,012 of 509,567 rows
+[23:14:15]   insider_transactions 2022: kept 25,281 of 407,747 rows
+[23:14:16]   insider_transactions 2023: kept 25,610 of 400,064 rows
+[23:14:17]   insider_transactions 2024: kept 34,595 of 410,824 rows
+[23:14:18]   insider_transactions 2025: kept 29,305 of 390,772 rows
+[23:14:20]   insider_transactions 2026: kept 26,336 of 385,707 rows
+[23:14:20]   insider_filings 2018: kept 8,951 of 219,160 rows
+[23:14:21]   insider_filings 2019: kept 9,379 of 212,997 rows
+[23:14:22]   insider_filings 2020: kept 10,011 of 222,205 rows
+[23:14:23]   insider_filings 2021: kept 10,159 of 251,308 rows
+[23:14:24]   insider_filings 2022: kept 9,252 of 221,983 rows
+[23:14:24]   insider_filings 2023: kept 9,524 of 217,409 rows
+[23:14:25]   insider_filings 2024: kept 10,058 of 211,197 rows
+[23:14:26]   insider_filings 2025: kept 9,380 of 200,006 rows
+[23:14:27]   insider_filings 2026: kept 8,541 of 202,359 rows
+[23:14:27] Done. market_intelligence.db is 121 MB; free RAM 14,567 MB, free disk 86,987 MB
