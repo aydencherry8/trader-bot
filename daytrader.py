@@ -102,10 +102,80 @@ def entry_plan(bars):
     return price, stop, target, why
 
 
-def share_qty(equity, buying_power, entry, stop):
+# ---------------- Learning from its own results -----------------------------
+#
+# Every run, the bot reads its own fills from the last LEARN_DAYS days and
+# scores each stock: number of trades, win rate and average return per trade.
+#   - Stocks with a proven edge (>= MIN_TRADES trades, positive average) get
+#     bigger positions (up to 1.5x).
+#   - Stocks that keep losing (>= MIN_TRADES trades, negative average, win rate
+#     under 40%) are benched until their older losses age out of the window.
+#   - New or barely-traded stocks trade at normal size, so it keeps exploring.
+#   - If the last 10 trades overall won less than 30% of the time, it halves its
+#     risk (a cooling-off period when the market isn't suiting the strategy).
+#   - When several stocks break out at once, the best-scoring ones go first.
+
+LEARN_DAYS = int(os.environ.get("LEARN_DAYS", "30"))
+MIN_TRADES = int(os.environ.get("MIN_TRADES", "5"))
+
+
+def trades_from_fills(fills):
+    """Turn raw fills into round-trip trades: one per symbol per day (it never holds overnight)."""
+    groups = {}
+    for f in fills:
+        day = f["transaction_time"][:10]
+        g = groups.setdefault((f["symbol"], day), {"buy": 0.0, "sell": 0.0, "bq": 0.0, "sq": 0.0})
+        qty, px = float(f["qty"]), float(f["price"])
+        if f["side"] == "buy":
+            g["buy"] += qty * px
+            g["bq"] += qty
+        else:
+            g["sell"] += qty * px
+            g["sq"] += qty
+    trades = []
+    for (sym, day), g in sorted(groups.items(), key=lambda kv: kv[0][1]):
+        if g["bq"] > 0 and abs(g["bq"] - g["sq"]) < 1e-6:  # only fully closed trades
+            trades.append({"symbol": sym, "day": day, "pl": g["sell"] - g["buy"],
+                           "ret": g["sell"] / g["buy"] - 1})
+    return trades
+
+
+def learn(trades):
+    """Per-symbol stats plus an overall risk multiplier."""
+    stats = {}
+    for t in trades:
+        s = stats.setdefault(t["symbol"], {"n": 0, "wins": 0, "ret_sum": 0.0, "pl": 0.0})
+        s["n"] += 1
+        s["wins"] += t["ret"] > 0
+        s["ret_sum"] += t["ret"]
+        s["pl"] += t["pl"]
+    for s in stats.values():
+        s["avg"] = s["ret_sum"] / s["n"]
+        s["win_rate"] = s["wins"] / s["n"]
+        proven = s["n"] >= MIN_TRADES
+        s["benched"] = proven and s["avg"] < 0 and s["win_rate"] < 0.40
+        if proven and s["avg"] > 0:
+            s["size"] = min(1.5, 1 + s["avg"] * 50)  # +1% avg per trade -> 1.5x
+        elif proven and s["avg"] < 0:
+            s["size"] = 0.5
+        else:
+            s["size"] = 1.0
+    recent = trades[-10:]
+    overall = 1.0
+    if len(recent) >= 10 and sum(t["ret"] > 0 for t in recent) / len(recent) < 0.30:
+        overall = 0.5
+    return stats, overall
+
+
+def score(stats, sym):
+    s = stats.get(sym)
+    return s["avg"] if s and s["n"] >= MIN_TRADES else 0.0
+
+
+def share_qty(equity, buying_power, entry, stop, size_mult=1.0):
     risk_per_share = entry - stop
-    by_risk = (equity * RISK_PER_TRADE) / risk_per_share
-    by_size = (equity * MAX_POSITION_PCT) / entry
+    by_risk = (equity * RISK_PER_TRADE * size_mult) / risk_per_share
+    by_size = (equity * min(MAX_POSITION_PCT * size_mult, 0.5)) / entry  # never over 50%
     by_cash = (buying_power * 0.95) / entry
     return max(0, math.floor(min(by_risk, by_size, by_cash)))
 
@@ -160,6 +230,23 @@ def todays_bars(symbols, session_open, now):
 
 def log(msg):
     print(f"[{datetime.now(ET):%H:%M ET}] {msg}", flush=True)
+
+
+def recent_fills(now):
+    fills, token = [], None
+    after = iso(now - timedelta(days=LEARN_DAYS))
+    for _ in range(20):  # up to 2,000 fills
+        params = {"after": after, "direction": "asc", "page_size": 100}
+        if token:
+            params["page_token"] = token
+        page = api("GET", "/v2/account/activities/FILL", params=params)
+        if not page:
+            break
+        fills.extend(page)
+        if len(page) < 100:
+            break
+        token = page[-1]["id"]
+    return fills
 
 
 def flatten(reason):
@@ -231,11 +318,30 @@ def main():
         log(f"Limit reached ({len(held)} open, {len(traded)} trades today). No new buys.")
         return
 
+    # Learn from past trades.
+    trades = trades_from_fills(recent_fills(now))
+    stats, overall = learn(trades)
+    if trades:
+        wins = sum(t["ret"] > 0 for t in trades)
+        log(f"Learning: {len(trades)} trades in {LEARN_DAYS} days, {wins / len(trades) * 100:.0f}% winners, "
+            f"P/L ${sum(t['pl'] for t in trades):+,.2f}")
+        ranked = sorted((s["avg"], sym) for sym, s in stats.items() if s["n"] >= MIN_TRADES)
+        if ranked:
+            log("  Best: " + ", ".join(f"{sym} {a * 100:+.2f}%" for a, sym in ranked[::-1][:3]))
+            log("  Worst: " + ", ".join(f"{sym} {a * 100:+.2f}%" for a, sym in ranked[:3]))
+        benched = [sym for sym, s in stats.items() if s["benched"]]
+        if benched:
+            log("  Benched for losing: " + ", ".join(benched))
+        if overall < 1:
+            log("  Cold streak: risk halved until results improve.")
+    else:
+        log("Learning: no completed trades yet. Trading at normal size.")
+
     bars = todays_bars(UNIVERSE, session_open, now)
     buying_power = float(account["buying_power"])
     signals = []
     for sym in UNIVERSE:
-        if sym in traded or sym in held:
+        if sym in traded or sym in held or stats.get(sym, {}).get("benched"):
             continue
         plan = entry_plan(bars.get(sym, []))
         if plan:
@@ -245,8 +351,12 @@ def main():
         log("No breakouts right now.")
         return
 
+    signals.sort(key=lambda x: score(stats, x[0]), reverse=True)  # best track record first
     for sym, (entry, stop, target, why) in signals[:slots]:
-        qty = share_qty(equity, buying_power, entry, stop)
+        mult = stats.get(sym, {}).get("size", 1.0) * overall
+        if mult != 1.0:
+            why += f" | size x{mult:.2f} from past results"
+        qty = share_qty(equity, buying_power, entry, stop, mult)
         if qty < 1:
             log(f"Skip {sym}: not enough buying power for 1 share.")
             continue
