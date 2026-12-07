@@ -1,23 +1,29 @@
 """
 Intraday "opening range breakout" day trader for Alpaca (paper trading by default).
+Trades BOTH directions: buys breakouts up, short-sells breakdowns.
 
 GitHub Actions runs this every 10 minutes while the market is open. Each run:
 
   9:30-10:00 ET  Watches the first 30 minutes to set each stock's "opening range"
                  (its high and low). Also closes anything left over from yesterday.
-  10:00-15:00    BUYS a stock when its price breaks above the opening-range high
-                 and is above VWAP (the day's average price, weighted by volume).
-                 Every buy is a bracket order: Alpaca itself watches the price and
-                 sells instantly at the take-profit or the stop-loss, between runs too.
-  15:00-15:40    No new buys. Open trades keep their stop and target.
-  15:40 onward   Sells everything, so nothing is held overnight.
+  10:00-15:15    LONG when a stock breaks above its opening-range high, is above VWAP
+                 (the day's volume-weighted average price) and the market (SPY) is
+                 above its own VWAP.
+                 SHORT when a stock breaks below its opening-range low, is below VWAP
+                 and SPY is below its VWAP.
+                 Every entry is a bracket order: Alpaca itself exits instantly at the
+                 take-profit or stop-loss, even between runs.
+  15:15-15:40    No new entries. Open trades keep their stop and target.
+  15:40 onward   Closes everything, so nothing is held overnight.
 
-Risk limits
-  - Risks about RISK_PER_TRADE (2.5%) of equity per trade; position capped at 40% of equity
-  - At most MAX_POSITIONS open and MAX_TRADES_PER_DAY entries per day, one per stock
-  - Daily loss limit: if equity drops DAILY_LOSS_LIMIT (7%) below yesterday's close,
-    it sells everything and stops trading for the day
-  - Refuses to trade a live (real-money) account unless LIVE_TRADING=yes
+Learning: each run reviews the last LEARN_DAYS of its own trades. Stocks with a
+winning record get bigger size, repeat losers are benched, and a cold streak
+halves risk. See learn().
+
+Risk limits: RISK_PER_TRADE of equity per trade, position capped at MAX_POSITION_PCT,
+MAX_POSITIONS open, MAX_TRADES_PER_DAY (one per stock per day), and a DAILY_LOSS_LIMIT
+that closes everything and stops for the day. Refuses a live (real-money) account
+unless LIVE_TRADING=yes.
 """
 
 import math
@@ -30,28 +36,42 @@ import requests
 
 ET = ZoneInfo("America/New_York")
 
+
+def env(name, default):
+    return os.environ.get(name, default)
+
+
+def env_on(name, default):
+    return env(name, default).lower() in ("yes", "true", "1", "on")
+
+
 # ---------------- Settings (override with environment variables) ------------
-BASE_URL = os.environ.get("ALPACA_BASE_URL", "https://paper-api.alpaca.markets").rstrip("/")
+BASE_URL = env("ALPACA_BASE_URL", "https://paper-api.alpaca.markets").rstrip("/")
 if BASE_URL.endswith("/v2"):
     BASE_URL = BASE_URL[:-3]
 DATA_URL = "https://data.alpaca.markets"
-DATA_FEED = os.environ.get("DATA_FEED", "iex")  # "iex" is real-time on Alpaca's free plan
+DATA_FEED = env("DATA_FEED", "iex")  # "iex" is real-time on Alpaca's free plan
 
-RISK_PER_TRADE = float(os.environ.get("RISK_PER_TRADE", "0.025"))
-MAX_POSITION_PCT = float(os.environ.get("MAX_POSITION_PCT", "0.40"))
-MAX_POSITIONS = int(os.environ.get("MAX_POSITIONS", "5"))
-MAX_TRADES_PER_DAY = int(os.environ.get("MAX_TRADES_PER_DAY", "12"))
-DAILY_LOSS_LIMIT = float(os.environ.get("DAILY_LOSS_LIMIT", "0.07"))
-REWARD_RISK = float(os.environ.get("REWARD_RISK", "2.0"))  # target = 2x the risk
-DRY_RUN = os.environ.get("DRY_RUN", "no").lower() == "yes"
+RISK_PER_TRADE = float(env("RISK_PER_TRADE", "0.025"))
+MAX_POSITION_PCT = float(env("MAX_POSITION_PCT", "0.40"))
+MAX_POSITIONS = int(env("MAX_POSITIONS", "6"))
+MAX_TRADES_PER_DAY = int(env("MAX_TRADES_PER_DAY", "20"))
+DAILY_LOSS_LIMIT = float(env("DAILY_LOSS_LIMIT", "0.07"))
+REWARD_RISK = float(env("REWARD_RISK", "2.0"))     # target = 2x the risk
+ALLOW_SHORTS = env_on("ALLOW_SHORTS", "yes")
+MARKET_FILTER = env_on("MARKET_FILTER", "yes")     # trade with SPY's direction only
+FRESH_BARS = int(env("FRESH_BARS", "2"))           # breakout must be within the last N bars
+DRY_RUN = env_on("DRY_RUN", "no")
 
 RANGE_END = time(10, 0)      # opening range = 9:30-10:00
-LAST_ENTRY = time(15, 0)     # no new buys after 3:00 PM
-FLATTEN_AT = time(15, 40)    # sell everything from 3:40 PM
+LAST_ENTRY = time(15, 15)    # no new entries after 3:15 PM
+FLATTEN_AT = time(15, 40)    # close everything from 3:40 PM
 
 UNIVERSE = [
-    "SPY", "QQQ", "AAPL", "MSFT", "NVDA", "AMZN", "META", "GOOGL", "TSLA", "AMD",
-    "AVGO", "NFLX", "JPM", "PLTR", "UBER", "MU", "COST", "CRM", "BA", "XOM",
+    "SPY", "QQQ", "IWM", "AAPL", "MSFT", "NVDA", "AMZN", "META", "GOOGL", "TSLA",
+    "AMD", "AVGO", "NFLX", "JPM", "PLTR", "UBER", "MU", "COST", "CRM", "BA",
+    "XOM", "ORCL", "ADBE", "INTC", "QCOM", "COIN", "SHOP", "PYPL", "DIS", "NKE",
+    "WMT", "BAC", "GS", "LLY", "UNH", "CVX", "ARM", "MRVL", "SMCI", "MSTR",
 ]
 
 # ---------------- Strategy logic (pure functions, easy to test) -------------
@@ -72,55 +92,78 @@ def vwap(bars):
     return sum((b["h"] + b["l"] + b["c"]) / 3 * b["v"] for b in bars) / vol
 
 
-def entry_plan(bars):
-    """Return (entry, stop, target, why) if there's a breakout to buy, else None."""
+def market_bias(spy_bars):
+    """'up' if SPY is above its VWAP, 'down' if below, None if unknown."""
+    if not spy_bars:
+        return None
+    vw = vwap(spy_bars)
+    if vw is None:
+        return None
+    return "up" if spy_bars[-1]["c"] > vw else "down"
+
+
+def entry_plan(bars, bias=None, allow_shorts=None, market_filter=None, reward_risk=None):
+    """Return dict(side, entry, stop, target, why) for a fresh breakout, else None."""
+    allow_shorts = ALLOW_SHORTS if allow_shorts is None else allow_shorts
+    market_filter = MARKET_FILTER if market_filter is None else market_filter
+    reward_risk = REWARD_RISK if reward_risk is None else reward_risk
+
     rng = opening_range(bars)
-    if not rng or len(bars) < 7:
+    if not rng or len(bars) < 6 + FRESH_BARS:
         return None
     hi, lo = rng
     last = bars[-1]
-    price = last["c"]
-    width = (hi - lo) / price
-    if not (0.003 <= width <= 0.03):          # skip ranges that are too tight or too wild
-        return None
     if last["et"].time() < RANGE_END:
         return None
-    if not (price > hi and price <= hi * 1.01):  # fresh breakout, don't chase >1% above
+    price = last["c"]
+    width = (hi - lo) / price
+    if not (0.0025 <= width <= 0.03):           # skip ranges that are too tight or too wild
         return None
-    # Only fresh breakouts: the previous bar must still have closed inside the range.
-    if bars[-2]["c"] > hi:
-        return None
+    before = bars[-(FRESH_BARS + 1)]["c"]       # close just before the breakout window
     vw = vwap(bars)
-    if vw is None or price <= vw:
+    if vw is None:
         return None
-    stop = round((hi + lo) / 2, 2)               # midpoint of the opening range
-    risk = price - stop
-    if risk <= 0:
-        return None
-    target = round(price + REWARD_RISK * risk, 2)
-    why = f"broke above opening high {hi:.2f}, above VWAP {vw:.2f}"
-    return price, stop, target, why
+    mid = round((hi + lo) / 2, 2)
+
+    # Long: fresh break above the high, not chasing more than 1% past it.
+    if hi < price <= hi * 1.01 and before <= hi and price > vw:
+        if market_filter and bias == "down":
+            return None
+        risk = price - mid
+        if risk <= 0:
+            return None
+        return {"side": "long", "entry": price, "stop": mid,
+                "target": round(price + reward_risk * risk, 2),
+                "why": f"broke above opening high {hi:.2f}, above VWAP {vw:.2f}"}
+
+    # Short: fresh break below the low.
+    if allow_shorts and lo * 0.99 <= price < lo and before >= lo and price < vw:
+        if market_filter and bias == "up":
+            return None
+        risk = mid - price
+        if risk <= 0:
+            return None
+        return {"side": "short", "entry": price, "stop": mid,
+                "target": round(price - reward_risk * risk, 2),
+                "why": f"broke below opening low {lo:.2f}, below VWAP {vw:.2f}"}
+    return None
 
 
 # ---------------- Learning from its own results -----------------------------
-#
-# Every run, the bot reads its own fills from the last LEARN_DAYS days and
-# scores each stock: number of trades, win rate and average return per trade.
 #   - Stocks with a proven edge (>= MIN_TRADES trades, positive average) get
 #     bigger positions (up to 1.5x).
 #   - Stocks that keep losing (>= MIN_TRADES trades, negative average, win rate
 #     under 40%) are benched until their older losses age out of the window.
 #   - New or barely-traded stocks trade at normal size, so it keeps exploring.
-#   - If the last 10 trades overall won less than 30% of the time, it halves its
-#     risk (a cooling-off period when the market isn't suiting the strategy).
+#   - If the last 10 trades overall won less than 30% of the time, risk is halved.
 #   - When several stocks break out at once, the best-scoring ones go first.
 
-LEARN_DAYS = int(os.environ.get("LEARN_DAYS", "30"))
-MIN_TRADES = int(os.environ.get("MIN_TRADES", "5"))
+LEARN_DAYS = int(env("LEARN_DAYS", "30"))
+MIN_TRADES = int(env("MIN_TRADES", "5"))
 
 
 def trades_from_fills(fills):
-    """Turn raw fills into round-trip trades: one per symbol per day (it never holds overnight)."""
+    """Turn raw fills into round trips: one per symbol per day (it never holds overnight)."""
     groups = {}
     for f in fills:
         day = f["transaction_time"][:10]
@@ -129,14 +172,14 @@ def trades_from_fills(fills):
         if f["side"] == "buy":
             g["buy"] += qty * px
             g["bq"] += qty
-        else:
+        else:  # "sell" or "sell_short"
             g["sell"] += qty * px
             g["sq"] += qty
     trades = []
     for (sym, day), g in sorted(groups.items(), key=lambda kv: kv[0][1]):
         if g["bq"] > 0 and abs(g["bq"] - g["sq"]) < 1e-6:  # only fully closed trades
-            trades.append({"symbol": sym, "day": day, "pl": g["sell"] - g["buy"],
-                           "ret": g["sell"] / g["buy"] - 1})
+            pl = g["sell"] - g["buy"]
+            trades.append({"symbol": sym, "day": day, "pl": pl, "ret": pl / g["buy"]})
     return trades
 
 
@@ -173,7 +216,9 @@ def score(stats, sym):
 
 
 def share_qty(equity, buying_power, entry, stop, size_mult=1.0):
-    risk_per_share = entry - stop
+    risk_per_share = abs(entry - stop)
+    if risk_per_share <= 0:
+        return 0
     by_risk = (equity * RISK_PER_TRADE * size_mult) / risk_per_share
     by_size = (equity * min(MAX_POSITION_PCT * size_mult, 0.5)) / entry  # never over 50%
     by_cash = (buying_power * 0.95) / entry
@@ -202,34 +247,29 @@ def iso(dt):
     return dt.astimezone(timezone.utc).isoformat().replace("+00:00", "Z")
 
 
-def todays_bars(symbols, session_open, now):
-    """Completed 5-minute bars since the open, per symbol (oldest first)."""
+def fetch_bars(symbols, start, end, timeframe="5Min"):
+    """5-minute bars per symbol (oldest first), each tagged with its ET start time.
+    Bars that haven't finished by `end` are dropped."""
     out = {s: [] for s in symbols}
-    token = None
-    while True:
-        params = {
-            "symbols": ",".join(symbols), "timeframe": "5Min",
-            "start": iso(session_open), "end": iso(now),
-            "limit": 10000, "feed": DATA_FEED,
-        }
-        if token:
-            params["page_token"] = token
-        data = api("GET", "/v2/stocks/bars", base=DATA_URL, params=params)
-        for sym, bars in (data.get("bars") or {}).items():
-            for b in bars:
-                start = datetime.fromisoformat(b["t"].replace("Z", "+00:00"))
-                if start + timedelta(minutes=5) <= now:  # skip the bar still forming
-                    out.setdefault(sym, []).append(
-                        {"et": start.astimezone(ET), "h": b["h"], "l": b["l"], "c": b["c"], "v": b["v"]}
-                    )
-        token = data.get("next_page_token")
-        if not token:
-            break
+    for i in range(0, len(symbols), 50):
+        chunk = symbols[i:i + 50]
+        token = None
+        while True:
+            params = {"symbols": ",".join(chunk), "timeframe": timeframe,
+                      "start": iso(start), "end": iso(end), "limit": 10000, "feed": DATA_FEED}
+            if token:
+                params["page_token"] = token
+            data = api("GET", "/v2/stocks/bars", base=DATA_URL, params=params)
+            for sym, bars in (data.get("bars") or {}).items():
+                for b in bars:
+                    t = datetime.fromisoformat(b["t"].replace("Z", "+00:00"))
+                    if t + timedelta(minutes=5) <= end:
+                        out.setdefault(sym, []).append({"et": t.astimezone(ET), "o": b["o"],
+                                                        "h": b["h"], "l": b["l"], "c": b["c"], "v": b["v"]})
+            token = data.get("next_page_token")
+            if not token:
+                break
     return out
-
-
-def log(msg):
-    print(f"[{datetime.now(ET):%H:%M ET}] {msg}", flush=True)
 
 
 def recent_fills(now):
@@ -249,8 +289,22 @@ def recent_fills(now):
     return fills
 
 
+def can_short(sym, cache={}):
+    if sym not in cache:
+        try:
+            a = api("GET", f"/v2/assets/{sym}")
+            cache[sym] = bool(a.get("shortable") and a.get("easy_to_borrow"))
+        except RuntimeError:
+            cache[sym] = False
+    return cache[sym]
+
+
+def log(msg):
+    print(f"[{datetime.now(ET):%H:%M ET}] {msg}", flush=True)
+
+
 def flatten(reason):
-    log(f"SELL ALL: {reason}")
+    log(f"CLOSE ALL: {reason}")
     if not DRY_RUN:
         api("DELETE", "/v2/positions", params={"cancel_orders": "true"})
 
@@ -260,7 +314,7 @@ def flatten(reason):
 
 def main():
     is_paper = "paper" in BASE_URL
-    if not is_paper and os.environ.get("LIVE_TRADING", "no").lower() != "yes":
+    if not is_paper and not env_on("LIVE_TRADING", "no"):
         sys.exit("Refusing to trade a live account. Set LIVE_TRADING=yes if you really mean it.")
 
     clock = api("GET", "/v2/clock")
@@ -283,13 +337,12 @@ def main():
 
     positions = api("GET", "/v2/positions")
     for p in positions:
-        log(f"Holding {p['symbol']}: {p['qty']} sh, P/L ${float(p['unrealized_pl']):+,.2f}")
+        log(f"Holding {p['symbol']} {p['side']}: {p['qty']} sh, P/L ${float(p['unrealized_pl']):+,.2f}")
 
-    # Before 10:00: clear out anything left from yesterday.
     if now_et.time() < RANGE_END:
         if positions:
             flatten("clearing positions left over from a previous day")
-        log("Building today's opening range. Buying starts at 10:00.")
+        log("Building today's opening range. Trading starts at 10:00.")
         return
 
     if now_et.time() >= FLATTEN_AT:
@@ -305,17 +358,16 @@ def main():
         return
 
     if now_et.time() >= LAST_ENTRY:
-        log("After 3:00 PM: no new buys. Open trades keep their stop and target.")
+        log("After 3:15 PM: no new entries. Open trades keep their stop and target.")
         return
 
-    # Which stocks were already traded today?
     todays_orders = api("GET", "/v2/orders", params={
         "status": "all", "after": iso(session_open), "limit": 500, "nested": "false"})
-    traded = {o["symbol"] for o in todays_orders if o["side"] == "buy"}
+    traded = {o["symbol"] for o in todays_orders}
     held = {p["symbol"] for p in positions}
     slots = min(MAX_POSITIONS - len(held), MAX_TRADES_PER_DAY - len(traded))
     if slots <= 0:
-        log(f"Limit reached ({len(held)} open, {len(traded)} trades today). No new buys.")
+        log(f"Limit reached ({len(held)} open, {len(traded)} stocks traded today). No new entries.")
         return
 
     # Learn from past trades.
@@ -337,13 +389,18 @@ def main():
     else:
         log("Learning: no completed trades yet. Trading at normal size.")
 
-    bars = todays_bars(UNIVERSE, session_open, now)
-    buying_power = float(account["buying_power"])
+    bars = fetch_bars(UNIVERSE, session_open, now)
+    bias = market_bias(bars.get("SPY"))
+    log(f"Market (SPY vs VWAP): {bias or 'unknown'}")
+    shorting_ok = ALLOW_SHORTS and account.get("shorting_enabled", True)
+
     signals = []
     for sym in UNIVERSE:
         if sym in traded or sym in held or stats.get(sym, {}).get("benched"):
             continue
-        plan = entry_plan(bars.get(sym, []))
+        plan = entry_plan(bars.get(sym, []), bias, allow_shorts=shorting_ok)
+        if plan and plan["side"] == "short" and not can_short(sym):
+            continue
         if plan:
             signals.append((sym, plan))
 
@@ -352,23 +409,25 @@ def main():
         return
 
     signals.sort(key=lambda x: score(stats, x[0]), reverse=True)  # best track record first
-    for sym, (entry, stop, target, why) in signals[:slots]:
+    buying_power = float(account["buying_power"])
+    for sym, plan in signals[:slots]:
         mult = stats.get(sym, {}).get("size", 1.0) * overall
-        if mult != 1.0:
-            why += f" | size x{mult:.2f} from past results"
-        qty = share_qty(equity, buying_power, entry, stop, mult)
+        why = plan["why"] + (f" | size x{mult:.2f} from past results" if mult != 1.0 else "")
+        qty = share_qty(equity, buying_power, plan["entry"], plan["stop"], mult)
         if qty < 1:
             log(f"Skip {sym}: not enough buying power for 1 share.")
             continue
-        log(f"BUY {qty} {sym} ~${entry:.2f} | stop ${stop:.2f} | target ${target:.2f} | {why}")
+        action = "BUY" if plan["side"] == "long" else "SHORT"
+        log(f"{action} {qty} {sym} ~${plan['entry']:.2f} | stop ${plan['stop']:.2f} | "
+            f"target ${plan['target']:.2f} | {why}")
         if not DRY_RUN:
             api("POST", "/v2/orders", json={
-                "symbol": sym, "qty": str(qty), "side": "buy", "type": "market",
-                "time_in_force": "gtc", "order_class": "bracket",
-                "take_profit": {"limit_price": f"{target:.2f}"},
-                "stop_loss": {"stop_price": f"{stop:.2f}"},
+                "symbol": sym, "qty": str(qty), "side": "buy" if plan["side"] == "long" else "sell",
+                "type": "market", "time_in_force": "gtc", "order_class": "bracket",
+                "take_profit": {"limit_price": f"{plan['target']:.2f}"},
+                "stop_loss": {"stop_price": f"{plan['stop']:.2f}"},
             })
-        buying_power -= qty * entry
+        buying_power -= qty * plan["entry"]
 
     log("Done.")
 
