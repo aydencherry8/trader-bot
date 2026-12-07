@@ -130,24 +130,14 @@ def build():
         f["news_spike"] = (news - base) / (base + 1)
         f["news_x_move"] = f["news_spike"].clip(lower=0) * ret      # news days: follow the move
 
-    earn = load_earnings(idx, cols)
-    if earn is not None:
-        # Reaction = return on the reaction day relative to the market, scaled by volatility.
-        vol20 = ret.rolling(20).std().shift(1)
-        excess = ret.sub(ret["SPY"], axis=0)
-        react = (excess / vol20).where(earn)
-        # Carry the latest reaction forward for 20 trading days (post-earnings drift).
-        last = react.ffill(limit=20)
-        f["earn_drift"] = last
-        f["earn_day"] = react                                      # only on the reaction day
-
-    ins = load_insider(idx, cols)
-    if ins is not None:
-        f["insider_30d"] = ins.rolling(21).sum()
-
-    rg = load_revenue_growth(idx, cols)
-    if rg is not None:
-        f["rev_growth"] = rg
+    # Big news/earnings-type events detected from price and volume:
+    # a gap of 3%+ on at least 2.5x normal volume. Track the move for 20 days after.
+    vol20 = ret.rolling(20).std().shift(1)
+    excess = ret.sub(ret["SPY"], axis=0)
+    event = (f["gap_today"].abs() > 0.03) & (f["rel_volume"] > 2.5)
+    react = (excess / vol20).where(event)
+    f["event_drift"] = react.ffill(limit=20)
+    f["event_day"] = react
 
     market = pd.DataFrame({
         "spy_trend": spy / spy.rolling(200).mean() - 1,

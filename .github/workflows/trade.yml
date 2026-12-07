@@ -2,13 +2,15 @@ name: Trading bot
 
 on:
   schedule:
-    # Every 5 minutes on weekdays, 13:30-20:55 UTC. That covers 9:30 AM-4 PM
-    # New York time in both summer and winter; runs outside market hours exit
-    # in seconds. GitHub may start runs a few minutes late.
-    # (Needs a public repo to stay within GitHub's free Actions minutes.)
-    - cron: "30-55/5 13 * * 1-5"
-    - cron: "*/5 14-20 * * 1-5"
-  workflow_dispatch: {}   # "Run workflow" button for manual runs
+    # Once each weekday at 14:45 UTC = 9:45 AM New York in winter, 10:45 AM in summer.
+    # It only trades on the first trading day of each week (weekly rebalance);
+    # other days it checks the kill switch and holds.
+    - cron: "45 14 * * 1-5"
+  workflow_dispatch:
+    inputs:
+      force_rebalance:
+        description: "Rebalance now even if it's not the first trading day of the week (yes/no)"
+        default: "no"
 
 concurrency:
   group: trader
@@ -17,16 +19,17 @@ concurrency:
 jobs:
   trade:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
       - run: pip install requests
-      - name: Run day trader
+      - name: Run swing trader
         env:
           ALPACA_KEY_ID: ${{ secrets.ALPACA_KEY_ID }}
           ALPACA_SECRET_KEY: ${{ secrets.ALPACA_SECRET_KEY }}
           ALPACA_BASE_URL: https://paper-api.alpaca.markets
-        run: python daytrader.py
+          FORCE_REBALANCE: ${{ inputs.force_rebalance || 'no' }}
+        run: python swingbot.py

@@ -2,9 +2,6 @@ name: Download data
 
 on:
   workflow_dispatch: {}
-  push:
-    branches: [main]
-    paths: [fetch_data.py, .github/workflows/fetch-data.yml]
 
 permissions:
   contents: write
