@@ -183,6 +183,8 @@ def main():
 
     report = "\n".join(lines)
     print(report)
+    with open("backtest_report.md", "w") as f:
+        f.write(report + "\n")
     summary = os.environ.get("GITHUB_STEP_SUMMARY")
     if summary:
         with open(summary, "a") as f:
