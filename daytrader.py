@@ -2,7 +2,7 @@
 Intraday "opening range breakout" day trader for Alpaca (paper trading by default).
 Trades BOTH directions: buys breakouts up, short-sells breakdowns.
 
-GitHub Actions runs this every 10 minutes while the market is open. Each run:
+GitHub Actions runs this every 5 minutes while the market is open. Each run:
 
   9:30-10:00 ET  Watches the first 30 minutes to set each stock's "opening range"
                  (its high and low). Also closes anything left over from yesterday.

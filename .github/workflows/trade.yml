@@ -2,11 +2,12 @@ name: Trading bot
 
 on:
   schedule:
-    # Every 10 minutes on weekdays, 13:30-20:50 UTC. That covers 9:30 AM-4 PM
+    # Every 5 minutes on weekdays, 13:30-20:55 UTC. That covers 9:30 AM-4 PM
     # New York time in both summer and winter; runs outside market hours exit
     # in seconds. GitHub may start runs a few minutes late.
-    - cron: "30,40,50 13 * * 1-5"
-    - cron: "*/10 14-20 * * 1-5"
+    # (Needs a public repo to stay within GitHub's free Actions minutes.)
+    - cron: "30-55/5 13 * * 1-5"
+    - cron: "*/5 14-20 * * 1-5"
   workflow_dispatch: {}   # "Run workflow" button for manual runs
 
 concurrency:

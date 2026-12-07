@@ -1,6 +1,6 @@
 # trader-bot
 
-Intraday **opening range breakout** day trader for Alpaca **paper trading**, trading both directions. GitHub Actions runs it every 10 minutes while the market is open.
+Intraday **opening range breakout** day trader for Alpaca **paper trading**, trading both directions. GitHub Actions runs it every 5 minutes while the market is open.
 
 **How it trades**
 - 9:30–10:00 ET: records each stock's opening range (high/low). Closes anything left from a previous day.
