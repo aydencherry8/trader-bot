@@ -7,7 +7,7 @@ Intraday **opening range breakout** day trader for Alpaca **paper trading**. Git
 - 10:00–3:00: buys when a stock breaks above its opening-range high and is above VWAP. Each buy is a bracket order, so Alpaca sells automatically at the stop (range midpoint) or the target (2× the risk).
 - 3:40 onward: sells everything. Nothing is held overnight.
 
-**Risk limits:** ~1% of equity at risk per trade, max 20% of equity per position, max 3 open positions, max 6 trades a day, and it stops for the day after a 3% loss.
+**Risk limits:** ~2.5% of equity at risk per trade, max 40% of equity per position, max 5 open positions, max 12 trades a day, and it stops for the day after a 7% loss. (Aggressive settings.)
 
 **Setup:** repository secrets `ALPACA_KEY_ID` and `ALPACA_SECRET_KEY`. Test with Actions → Trading bot → Run workflow.
 

@@ -13,9 +13,9 @@ GitHub Actions runs this every 10 minutes while the market is open. Each run:
   15:40 onward   Sells everything, so nothing is held overnight.
 
 Risk limits
-  - Risks about RISK_PER_TRADE (1%) of equity per trade; position capped at 20% of equity
+  - Risks about RISK_PER_TRADE (2.5%) of equity per trade; position capped at 40% of equity
   - At most MAX_POSITIONS open and MAX_TRADES_PER_DAY entries per day, one per stock
-  - Daily loss limit: if equity drops DAILY_LOSS_LIMIT (3%) below yesterday's close,
+  - Daily loss limit: if equity drops DAILY_LOSS_LIMIT (7%) below yesterday's close,
     it sells everything and stops trading for the day
   - Refuses to trade a live (real-money) account unless LIVE_TRADING=yes
 """
@@ -37,11 +37,11 @@ if BASE_URL.endswith("/v2"):
 DATA_URL = "https://data.alpaca.markets"
 DATA_FEED = os.environ.get("DATA_FEED", "iex")  # "iex" is real-time on Alpaca's free plan
 
-RISK_PER_TRADE = float(os.environ.get("RISK_PER_TRADE", "0.01"))
-MAX_POSITION_PCT = float(os.environ.get("MAX_POSITION_PCT", "0.20"))
-MAX_POSITIONS = int(os.environ.get("MAX_POSITIONS", "3"))
-MAX_TRADES_PER_DAY = int(os.environ.get("MAX_TRADES_PER_DAY", "6"))
-DAILY_LOSS_LIMIT = float(os.environ.get("DAILY_LOSS_LIMIT", "0.03"))
+RISK_PER_TRADE = float(os.environ.get("RISK_PER_TRADE", "0.025"))
+MAX_POSITION_PCT = float(os.environ.get("MAX_POSITION_PCT", "0.40"))
+MAX_POSITIONS = int(os.environ.get("MAX_POSITIONS", "5"))
+MAX_TRADES_PER_DAY = int(os.environ.get("MAX_TRADES_PER_DAY", "12"))
+DAILY_LOSS_LIMIT = float(os.environ.get("DAILY_LOSS_LIMIT", "0.07"))
 REWARD_RISK = float(os.environ.get("REWARD_RISK", "2.0"))  # target = 2x the risk
 DRY_RUN = os.environ.get("DRY_RUN", "no").lower() == "yes"
 
