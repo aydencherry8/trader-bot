@@ -5,7 +5,7 @@ Run from GitHub: Actions -> Backtest -> Run workflow. The results table appears 
 the run's Summary page.
 
 How it simulates (kept close to the live bot):
-  - Checks for signals every 10 minutes, like the live schedule, 10:00-3:15 PM ET.
+  - Checks for signals every 5 minutes, like the live schedule, 10:00-3:15 PM ET.
   - Enters at the close of the signal bar. Exits at the stop or target; if a bar
     touches both, it assumes the stop hit first (pessimistic). Closes at 3:40 PM.
   - One trade per stock per day, at most MAX_POSITIONS open at once and
@@ -77,12 +77,9 @@ def simulate_exit(day_bars, i, plan):
 
 
 def first_signal(day_bars, bias_at, cfg):
-    """First signal of the day at a 10-minute check, with its outcome."""
+    """First signal of the day at a 5-minute check, with its outcome."""
     for i, b in enumerate(day_bars):
         t = b["et"]
-        end_minute = (t.minute + 5) % 60
-        if end_minute % 10 != 0:      # live bot checks every 10 minutes
-            continue
         if not (d.RANGE_END <= t.time() < d.LAST_ENTRY):
             continue
         plan = d.entry_plan(day_bars[:i + 1], bias_at.get(t), **cfg)
