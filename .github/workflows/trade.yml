@@ -1,0 +1,24 @@
+name: Trading bot
+
+on:
+  schedule:
+    # 14:40 UTC on weekdays = 9:40 AM New York in winter, 10:40 AM in summer.
+    # Both are during market hours. GitHub may start it a few minutes late.
+    - cron: "40 14 * * 1-5"
+  workflow_dispatch: {}   # adds a "Run workflow" button for manual runs
+
+jobs:
+  trade:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install requests
+      - name: Run trader
+        env:
+          ALPACA_KEY_ID: ${{ secrets.ALPACA_KEY_ID }}
+          ALPACA_SECRET_KEY: ${{ secrets.ALPACA_SECRET_KEY }}
+          ALPACA_BASE_URL: https://paper-api.alpaca.markets
+        run: python trader.py
